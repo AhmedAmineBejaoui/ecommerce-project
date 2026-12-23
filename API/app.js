@@ -1,6 +1,6 @@
 let products = [];
 let categories = [];
-let cart = JSON.parse(localStorage.getItem('cart')) || [];
+let cart = CartStorage.read(localStorage);
 let currentPage = 1;
 const productsPerPage = 6;
 
@@ -8,10 +8,14 @@ const productsPerPage = 6;
 // Charger les produits depuis l'API
 function loadProducts() {
   fetch('https://fakestoreapi.com/products')
-    .then(response => response.json())
+    .then(response => {
+      if (!response.ok) throw new Error('Catalog request failed');
+      return response.json();
+    })
     .then(data => {
-      products = data;
-      categories = [...new Set(data.map(product => product.category))];
+      if (!Array.isArray(data)) throw new Error('Invalid catalog response');
+      products = data.map(CartStorage.normalizeProduct).filter(Boolean);
+      categories = [...new Set(products.map(product => product.category))];
       populateCategoryFilter();
       paginateProducts();
     })
@@ -29,10 +33,10 @@ function updateCartCount() {
 function addToCart(product) {
   const existingProduct = cart.find(p => p.id === product.id);
   if (existingProduct) {
+    if (!CartStorage.isQuantity(existingProduct.quantity + 1)) return;
     existingProduct.quantity += 1;
   } else {
-    product.quantity = 1;
-    cart.push(product);
+    cart.push({ ...product, quantity: 1 });
   }
   localStorage.setItem('cart', JSON.stringify(cart));
   updateCartCount();
@@ -51,7 +55,7 @@ function displayProducts(productsToDisplay) {
     productItem.appendChild(title);
 
     const img = document.createElement('img');
-    img.src = product.image;
+    if (product.image) img.src = product.image;
     img.alt = product.title;
     productItem.appendChild(img);
 

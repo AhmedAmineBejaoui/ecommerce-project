@@ -1,13 +1,19 @@
-// 3abi el panier ml  localStorage
-let cart = JSON.parse(localStorage.getItem('cart')) || [];
+let cart = CartStorage.read(localStorage);
 const orderSummary = document.getElementById('order-summary');
 const confirmationForm = document.getElementById('confirmation-form');
 const confirmationMessage = document.getElementById('confirmation-message');
 
-// moulaa5es mta3 el commande
+function paragraph(parent, text) {
+  const element = document.createElement('p');
+  element.textContent = text;
+  parent.appendChild(element);
+  return element;
+}
+
 function displayOrderSummary() {
+  orderSummary.textContent = '';
   if (cart.length === 0) {
-    orderSummary.innerHTML = '<p>Votre panier est vide.</p>';
+    paragraph(orderSummary, 'Votre panier est vide.');
     return;
   }
 
@@ -19,82 +25,57 @@ function displayOrderSummary() {
   cart.forEach(product => {
     const item = document.createElement('li');
     item.style.marginBottom = '10px';
-    item.innerHTML = `
-      <strong>${product.title}</strong> - ${product.quantity || 1} x TND${product.price.toFixed(2)}
-    `;
+    const title = document.createElement('strong');
+    title.textContent = product.title;
+    item.appendChild(title);
+    item.appendChild(document.createTextNode(` - ${product.quantity} x TND${product.price.toFixed(2)}`));
     summaryList.appendChild(item);
-    total += (product.price * (product.quantity || 1));
+    total += product.price * product.quantity;
   });
-
-  orderSummary.innerHTML = '';
   orderSummary.appendChild(summaryList);
 
   const totalElement = document.createElement('p');
   totalElement.style.marginTop = '20px';
-  totalElement.innerHTML = `<strong>Total :</strong> TND${total.toFixed(2)}`;
+  const label = document.createElement('strong');
+  label.textContent = 'Total :';
+  totalElement.appendChild(label);
+  totalElement.appendChild(document.createTextNode(` TND${total.toFixed(2)}`));
   orderSummary.appendChild(totalElement);
 }
 
-// Gérer la soumission du formulaire
-confirmationForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-
-  const userData = {
-    name: document.getElementById('name').value,
-    email: document.getElementById('email').value,
-    address: document.getElementById('address').value,
-    phone: document.getElementById('phone').value,
-    paymentMethod: document.getElementById('payment-method').value,
-  };
-
-  // Afficher le message de confirmation
-  confirmationMessage.innerHTML = `
-    <div>
-      Merci pour votre commande, <strong>${userData.name}</strong> !
-    </div>
-  `;
-
-  // les methodes de paiement
-  switch (userData.paymentMethod) {
-    case 'credit-card':
-      confirmationMessage.innerHTML += `
-        <p>Vous serez redirigé vers un formulaire sécurisé pour compléter votre paiement par carte bancaire.</p>
-      `;
-      // Simuler une redirection
-      setTimeout(() => {
-        alert("Redirection vers le formulaire de paiement sécurisé...");
-      }, 2000);
-      break;
-    case 'paypal':
-      confirmationMessage.innerHTML += `
-        <p>Redirection vers PayPal...</p>
-      `;
-      // Simuler une redirection
-      setTimeout(() => {
-        alert("Redirection vers PayPal.");
-      }, 2000);
-      break;
-    case 'bank-transfer':
-      confirmationMessage.innerHTML += `
-        <p>Veuillez effectuer un virement bancaire en utilisant les informations suivantes :</p>
-        <ul>
-          <li>IBAN : TN59 1234 5678 9012 3456 7890</li>
-          <li>Code BIC : BICTNT123</li>
-        </ul>
-      `;
-      break;
-    default:
-      confirmationMessage.innerHTML += `
-        <p>Mode de paiement non valide.</p>
-      `;
-      break;
+confirmationForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  confirmationMessage.textContent = '';
+  if (cart.length === 0) {
+    paragraph(confirmationMessage, 'Votre panier est vide.');
+    return;
   }
 
-  // fara8 el panier
+  const paymentMethod = document.getElementById('payment-method').value;
+  const paymentMessages = {
+    'credit-card': 'Simulation de paiement par carte bancaire.',
+    paypal: 'Simulation de paiement par PayPal.',
+    'bank-transfer': 'Simulation de virement bancaire.'
+  };
+  if (!Object.hasOwn(paymentMessages, paymentMethod)) {
+    paragraph(confirmationMessage, 'Mode de paiement non valide.');
+    return;
+  }
+
+  const greeting = document.createElement('div');
+  greeting.appendChild(document.createTextNode('Merci pour votre commande, '));
+  const name = document.createElement('strong');
+  name.textContent = document.getElementById('name').value;
+  greeting.appendChild(name);
+  greeting.appendChild(document.createTextNode(' !'));
+  confirmationMessage.appendChild(greeting);
+  paragraph(confirmationMessage, paymentMessages[paymentMethod]);
+  paragraph(confirmationMessage, 'Démo uniquement : aucun paiement réel ni transfert ne doit être effectué.');
+
   cart = [];
   localStorage.setItem('cart', JSON.stringify(cart));
-  orderSummary.innerHTML = '<p>Votre panier est maintenant vide.</p>';
+  orderSummary.textContent = '';
+  paragraph(orderSummary, 'Votre panier est maintenant vide.');
 });
 
-// Initialiser la page
 displayOrderSummary();

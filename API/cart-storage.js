@@ -1,0 +1,37 @@
+// Untrusted catalog responses and persisted cart entries are data, not markup.
+const CartStorage = (() => {
+  const MAX_QUANTITY = 999;
+  const isQuantity = value => Number.isSafeInteger(value) && value >= 1 && value <= MAX_QUANTITY;
+  function normalizeProduct(value) {
+    if (!value || typeof value !== 'object' || !Number.isSafeInteger(value.id) ||
+        value.id < 1 || typeof value.title !== 'string' ||
+        typeof value.price !== 'number' || !Number.isFinite(value.price) ||
+        value.price < 0 || value.price > Number.MAX_SAFE_INTEGER / (100 * MAX_QUANTITY)) return null;
+    let image = '';
+    if (typeof value.image === 'string') {
+      try {
+        const url = new URL(value.image);
+        if (url.protocol === 'https:' && !url.username && !url.password) image = url.href;
+      } catch { /* Invalid URL: omit the image. */ }
+    }
+    return {
+      id: value.id, title: value.title, price: value.price, image,
+      category: typeof value.category === 'string' ? value.category : '',
+      description: typeof value.description === 'string' ? value.description : ''
+    };
+  }
+  function read(storage) {
+    try {
+      const values = JSON.parse(storage.getItem('cart'));
+      if (!Array.isArray(values)) return [];
+      return values.flatMap(value => {
+        const product = normalizeProduct(value);
+        const quantity = value?.quantity === undefined ? 1 : value.quantity;
+        return product && isQuantity(quantity) ? [{ ...product, quantity }] : [];
+      });
+    } catch {
+      return [];
+    }
+  }
+  return Object.freeze({ MAX_QUANTITY, isQuantity, normalizeProduct, read });
+})();

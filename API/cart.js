@@ -1,5 +1,5 @@
 // n3abou el panier ml localStorage
-let cart = JSON.parse(localStorage.getItem('cart')) || [];
+let cart = CartStorage.read(localStorage);
 
 // el DOM
 const cartList = document.getElementById('cart-list');
@@ -16,7 +16,7 @@ function displayCart() {
     cartItem.classList.add('cart-item');
 
     const img = document.createElement('img');
-    img.src = product.image;
+    if (product.image) img.src = product.image;
     img.alt = product.title;
     cartItem.appendChild(img);
 
@@ -38,6 +38,7 @@ function displayCart() {
     quantityInput.type = 'number';
     quantityInput.value = product.quantity || 1;
     quantityInput.min = 1;
+    quantityInput.max = CartStorage.MAX_QUANTITY;
     quantityInput.addEventListener('change', (e) => updateQuantity(e, index));
     quantityContainer.appendChild(quantityInput);
 
@@ -74,8 +75,11 @@ function removeFromCart(index) {
 
 // Fonction bch nbadlou quantite mta3 el produit
 function updateQuantity(event, index) {
-  const newQuantity = parseInt(event.target.value);
-  if (newQuantity < 1) return; // el quantite ma lazmch tkoun a9al mn 1
+  const newQuantity = Number(event.target.value);
+  if (!CartStorage.isQuantity(newQuantity) || !cart[index]) {
+    displayCart();
+    return;
+  }
 
   cart[index].quantity = newQuantity;
   localStorage.setItem('cart', JSON.stringify(cart));

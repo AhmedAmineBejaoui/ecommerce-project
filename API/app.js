@@ -1,6 +1,6 @@
 let products = [];
 let categories = [];
-let cart = JSON.parse(localStorage.getItem('cart')) || [];
+let cart = CartStorage.read();
 let currentPage = 1;
 const productsPerPage = 6;
 
@@ -8,10 +8,14 @@ const productsPerPage = 6;
 // Charger les produits depuis l'API
 function loadProducts() {
   fetch('https://fakestoreapi.com/products')
-    .then(response => response.json())
+    .then(response => {
+      if (!response.ok) throw new Error('Catalog request failed');
+      return response.json();
+    })
     .then(data => {
-      products = data;
-      categories = [...new Set(data.map(product => product.category))];
+      if (!Array.isArray(data)) throw new Error('Invalid catalog response');
+      products = data.map(CartStorage.normalizeProduct).filter(Boolean);
+      categories = [...new Set(products.map(product => product.category))];
       populateCategoryFilter();
       paginateProducts();
     })
@@ -27,14 +31,38 @@ function updateCartCount() {
 
 // Ajouter un produit au panier
 function addToCart(product) {
-  const existingProduct = cart.find(p => p.id === product.id);
-  if (existingProduct) {
-    existingProduct.quantity += 1;
-  } else {
-    product.quantity = 1;
-    cart.push(product);
+  const status = document.getElementById('cart-status');
+  status.textContent = '';
+  const current = CartStorage.readSnapshot();
+  if (current === null) {
+    status.textContent = 'Le panier ne peut pas être enregistré dans ce navigateur.';
+    return;
   }
-  localStorage.setItem('cart', JSON.stringify(cart));
+  if (!CartStorage.sameCart(cart, current)) {
+    cart = current;
+    status.textContent = 'Le panier a changé dans un autre onglet. Réessayez.';
+    updateCartCount();
+    return;
+  }
+  const existingProduct = cart.find(p => p.id === product.id);
+  if (existingProduct && !CartStorage.isQuantity(existingProduct.quantity + 1)) {
+    status.textContent = 'Quantité maximale atteinte pour ce produit.';
+    return;
+  }
+  const next = existingProduct
+    ? cart.map(item => item === existingProduct ? { ...item, quantity: item.quantity + 1 } : item)
+    : [...cart, { ...product, quantity: 1 }];
+  const result = CartStorage.save(cart, next);
+  if (result.status === 'unavailable') {
+    status.textContent = 'Le panier ne peut pas être enregistré dans ce navigateur.';
+    return;
+  }
+  if (result.status === 'stale') {
+    cart = result.cart;
+    status.textContent = 'Le panier a changé dans un autre onglet. Réessayez.';
+  } else {
+    cart = next;
+  }
   updateCartCount();
 }
 
@@ -51,7 +79,7 @@ function displayProducts(productsToDisplay) {
     productItem.appendChild(title);
 
     const img = document.createElement('img');
-    img.src = product.image;
+    if (product.image) img.src = product.image;
     img.alt = product.title;
     productItem.appendChild(img);
 

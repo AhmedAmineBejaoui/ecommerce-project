@@ -1,5 +1,5 @@
 // n3abou el panier ml localStorage
-let cart = JSON.parse(localStorage.getItem('cart')) || [];
+let cart = CartStorage.read();
 
 // el DOM
 const cartList = document.getElementById('cart-list');
@@ -16,7 +16,7 @@ function displayCart() {
     cartItem.classList.add('cart-item');
 
     const img = document.createElement('img');
-    img.src = product.image;
+    if (product.image) img.src = product.image;
     img.alt = product.title;
     cartItem.appendChild(img);
 
@@ -38,6 +38,7 @@ function displayCart() {
     quantityInput.type = 'number';
     quantityInput.value = product.quantity || 1;
     quantityInput.min = 1;
+    quantityInput.max = CartStorage.MAX_QUANTITY;
     quantityInput.addEventListener('change', (e) => updateQuantity(e, index));
     quantityContainer.appendChild(quantityInput);
 
@@ -66,20 +67,37 @@ function updateCartCount() {
 }
 
 // Fonction bch tfassa5 produit
-function removeFromCart(index) {
-  cart.splice(index, 1);
-  localStorage.setItem('cart', JSON.stringify(cart));
+function saveCart(next) {
+  const message = document.getElementById('checkout-message');
+  const result = CartStorage.save(cart, next);
+  if (result.status === 'unavailable') {
+    message.textContent = 'Le panier ne peut pas être enregistré dans ce navigateur.';
+    message.style.display = 'block';
+  } else if (result.status === 'stale') {
+    cart = result.cart;
+    message.textContent = 'Le panier a changé dans un autre onglet. Vérifiez-le et réessayez.';
+    message.style.display = 'block';
+  } else {
+    cart = next;
+    message.textContent = '';
+    message.style.display = 'none';
+  }
   displayCart();
+}
+function removeFromCart(index) {
+  if (!cart[index]) return;
+  saveCart(cart.filter((_item, i) => i !== index));
 }
 
 // Fonction bch nbadlou quantite mta3 el produit
 function updateQuantity(event, index) {
-  const newQuantity = parseInt(event.target.value);
-  if (newQuantity < 1) return; // el quantite ma lazmch tkoun a9al mn 1
+  const newQuantity = Number(event.target.value);
+  if (!CartStorage.isQuantity(newQuantity) || !cart[index]) {
+    displayCart();
+    return;
+  }
 
-  cart[index].quantity = newQuantity;
-  localStorage.setItem('cart', JSON.stringify(cart));
-  displayCart();
+  saveCart(cart.map((item, i) => i === index ? { ...item, quantity: newQuantity } : item));
 }
 
 // fonction bch tt3ada ll casa

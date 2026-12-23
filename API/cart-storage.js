@@ -20,9 +20,15 @@ const CartStorage = (() => {
       description: typeof value.description === 'string' ? value.description : ''
     };
   }
-  function read(storage) {
+  function readSnapshot(storage) {
+    let raw;
     try {
-      const values = JSON.parse(storage.getItem('cart'));
+      raw = (storage ?? globalThis.localStorage).getItem('cart');
+    } catch {
+      return null; // Unavailable storage is not an empty cart.
+    }
+    try {
+      const values = JSON.parse(raw);
       if (!Array.isArray(values)) return [];
       return values.flatMap(value => {
         const product = normalizeProduct(value);
@@ -33,5 +39,19 @@ const CartStorage = (() => {
       return [];
     }
   }
-  return Object.freeze({ MAX_QUANTITY, isQuantity, normalizeProduct, read });
+  const read = storage => readSnapshot(storage) ?? [];
+  const sameCart = (first, second) => JSON.stringify(first) === JSON.stringify(second);
+  function save(expected, next, storage) {
+    try {
+      const target = storage ?? globalThis.localStorage;
+      const current = readSnapshot(target);
+      if (current === null) return { status: 'unavailable' };
+      if (!sameCart(expected, current)) return { status: 'stale', cart: current };
+      target.setItem('cart', JSON.stringify(next));
+      return { status: 'saved' };
+    } catch {
+      return { status: 'unavailable' };
+    }
+  }
+  return Object.freeze({ MAX_QUANTITY, isQuantity, normalizeProduct, read, readSnapshot, sameCart, save });
 })();

@@ -1,5 +1,5 @@
 // n3abou el panier ml localStorage
-let cart = CartStorage.read(localStorage);
+let cart = CartStorage.read();
 
 // el DOM
 const cartList = document.getElementById('cart-list');
@@ -67,10 +67,26 @@ function updateCartCount() {
 }
 
 // Fonction bch tfassa5 produit
-function removeFromCart(index) {
-  cart.splice(index, 1);
-  localStorage.setItem('cart', JSON.stringify(cart));
+function saveCart(next) {
+  const message = document.getElementById('checkout-message');
+  const result = CartStorage.save(cart, next);
+  if (result.status === 'unavailable') {
+    message.textContent = 'Le panier ne peut pas être enregistré dans ce navigateur.';
+    message.style.display = 'block';
+  } else if (result.status === 'stale') {
+    cart = result.cart;
+    message.textContent = 'Le panier a changé dans un autre onglet. Vérifiez-le et réessayez.';
+    message.style.display = 'block';
+  } else {
+    cart = next;
+    message.textContent = '';
+    message.style.display = 'none';
+  }
   displayCart();
+}
+function removeFromCart(index) {
+  if (!cart[index]) return;
+  saveCart(cart.filter((_item, i) => i !== index));
 }
 
 // Fonction bch nbadlou quantite mta3 el produit
@@ -81,9 +97,7 @@ function updateQuantity(event, index) {
     return;
   }
 
-  cart[index].quantity = newQuantity;
-  localStorage.setItem('cart', JSON.stringify(cart));
-  displayCart();
+  saveCart(cart.map((item, i) => i === index ? { ...item, quantity: newQuantity } : item));
 }
 
 // fonction bch tt3ada ll casa

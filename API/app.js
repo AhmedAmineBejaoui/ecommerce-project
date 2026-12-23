@@ -1,6 +1,6 @@
 let products = [];
 let categories = [];
-let cart = CartStorage.read(localStorage);
+let cart = CartStorage.read();
 let currentPage = 1;
 const productsPerPage = 6;
 
@@ -31,14 +31,24 @@ function updateCartCount() {
 
 // Ajouter un produit au panier
 function addToCart(product) {
+  const status = document.getElementById('cart-status');
+  status.textContent = '';
   const existingProduct = cart.find(p => p.id === product.id);
-  if (existingProduct) {
-    if (!CartStorage.isQuantity(existingProduct.quantity + 1)) return;
-    existingProduct.quantity += 1;
-  } else {
-    cart.push({ ...product, quantity: 1 });
+  if (existingProduct && !CartStorage.isQuantity(existingProduct.quantity + 1)) return;
+  const next = existingProduct
+    ? cart.map(item => item === existingProduct ? { ...item, quantity: item.quantity + 1 } : item)
+    : [...cart, { ...product, quantity: 1 }];
+  const result = CartStorage.save(cart, next);
+  if (result.status === 'unavailable') {
+    status.textContent = 'Le panier ne peut pas être enregistré dans ce navigateur.';
+    return;
   }
-  localStorage.setItem('cart', JSON.stringify(cart));
+  if (result.status === 'stale') {
+    cart = result.cart;
+    status.textContent = 'Le panier a changé dans un autre onglet. Réessayez.';
+  } else {
+    cart = next;
+  }
   updateCartCount();
 }
 

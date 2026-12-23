@@ -27,7 +27,7 @@ class Element {
 const product = { id: 1, title: '<em>literal product</em>', price: 12.5,
   image: 'https://example.invalid/image.png', category: 'demo', quantity: 2 };
 
-function setup(raw, script, fetchStub) {
+function setup(raw, script, fetchStub, options = {}) {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -36,13 +36,19 @@ function setup(raw, script, fetchStub) {
   let persisted = raw;
   const context = vm.createContext({
     URL, console, fetch: fetchStub || (() => { throw new Error('Unexpected network call'); }),
-    localStorage: { getItem: () => persisted, setItem: (_key, value) => { persisted = value; } },
+    get localStorage() {
+      if (options.denied) throw new Error('Storage denied');
+      return { getItem: () => persisted, setItem: (_key, value) => {
+        if (options.writeDenied) throw new Error('Write denied');
+        persisted = value;
+      } };
+    },
     document: { getElementById: get, createElement: tag => new Element(tag),
       createTextNode: text => new Element('#text', text) }
   });
   vm.runInContext(source('cart-storage.js'), context);
   if (script) vm.runInContext(source(script), context);
-  return { get, context, eval: expression => vm.runInContext(expression, context), stored: () => persisted };
+  return { get, context, eval: expression => vm.runInContext(expression, context), stored: () => persisted, externalWrite: value => { persisted = value; } };
 }
 
 test('bad cached JSON, non-array values and denied storage return an empty cart', () => {
@@ -114,4 +120,73 @@ test('all pages load shared cart logic before page scripts', () => {
     assert.ok(content.indexOf('src="cart-storage.js"') >= 0);
     assert.ok(content.indexOf('src="cart-storage.js"') < content.indexOf('src="' + script + '"'));
   }
+});
+
+test('denied storage getter does not stop catalog, cart or checkout scripts', async () => {
+  const app = setup(null, 'app.js', async () => ({ok:true,json:async()=>[product]}), {denied:true});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(app.eval('products.length'),1);
+  app.eval('addToCart(products[0])');
+  assert.equal(app.eval('cart.length'),0);
+  assert.match(app.get('cart-status').textContent,/ne peut pas/);
+  const cart = setup(null, 'cart.js', undefined, {denied:true});
+  assert.equal(cart.eval('cart.length'),0);
+  const checkout = setup(null, 'confirmation.js', undefined, {denied:true});
+  checkout.get('confirmation-form').listeners.submit({preventDefault(){}});
+  assert.match(checkout.get('confirmation-message').textContent,/inaccessible/);
+});
+test('failed writes leave catalog and cart counts and item data unchanged', async () => {
+  const initial = JSON.stringify([product]);
+  const app = setup(initial,'app.js', async()=>({ok:true,json:async()=>[product]}), {writeDenied:true});
+  await new Promise(resolve=>setImmediate(resolve));
+  app.eval('addToCart(products[0])');
+  assert.equal(app.eval('cart[0].quantity'),2);
+  assert.equal(app.get('cart-items-count').textContent,'2');
+  const cart=setup(initial,'cart.js',undefined,{writeDenied:true});
+  cart.context.input={target:{value:'5'}};
+  cart.eval('updateQuantity(input,0)');
+  cart.eval('removeFromCart(0)');
+  assert.equal(cart.eval('cart[0].quantity'),2);
+  assert.equal(cart.get('cart-items-count').textContent,'2');
+  assert.equal(cart.stored(),initial);
+  assert.match(cart.get('checkout-message').textContent,/ne peut pas/);
+});
+test('checkout on write failure retains snapshot and does not claim success',()=>{
+  const initial=JSON.stringify([product]);
+  const env=setup(initial,'confirmation.js',undefined,{writeDenied:true});
+  env.get('payment-method').value='paypal';
+  env.get('confirmation-form').listeners.submit({preventDefault(){}});
+  assert.equal(env.stored(),initial);
+  assert.equal(env.eval('cart.length'),1);
+  assert.match(env.get('order-summary').textContent,/25\.00/);
+  assert.match(env.get('confirmation-message').textContent,/ne peut pas/);
+  assert.doesNotMatch(env.get('confirmation-message').textContent,/Merci/);
+});
+test('stale checkout refreshes summary and requires another explicit confirmation',()=>{
+  const env=setup(JSON.stringify([product]),'confirmation.js');
+  const newProduct={...product,id:2,title:'New product',quantity:1};
+  env.externalWrite(JSON.stringify([product,newProduct]));
+  env.get('payment-method').value='paypal';
+  const submit=env.get('confirmation-form').listeners.submit;
+  submit({preventDefault(){}});
+  assert.equal(JSON.parse(env.stored()).length,2);
+  assert.match(env.get('order-summary').textContent,/New product/);
+  assert.match(env.get('confirmation-message').textContent,/Vérifiez-le/);
+  submit({preventDefault(){}});
+  assert.deepEqual(JSON.parse(env.stored()),[]);
+});
+test('stale catalog and cart changes refresh rather than overwrite storage',async()=>{
+  const app=setup(JSON.stringify([product]),'app.js',async()=>({ok:true,json:async()=>[product]}));
+  await new Promise(resolve=>setImmediate(resolve));
+  const current=JSON.stringify([{...product,quantity:8}]);
+  app.externalWrite(current);
+  app.eval('addToCart(products[0])');
+  assert.equal(app.eval('cart[0].quantity'),8);
+  assert.equal(app.stored(),current);
+  const cart=setup(current,'cart.js');
+  const changed=JSON.stringify([{...product,quantity:9}]);
+  cart.externalWrite(changed);
+  cart.eval('removeFromCart(0)');
+  assert.equal(cart.eval('cart[0].quantity'),9);
+  assert.equal(cart.stored(),changed);
 });

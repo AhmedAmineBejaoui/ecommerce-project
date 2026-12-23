@@ -1,4 +1,4 @@
-let cart = CartStorage.read(localStorage);
+let cart = CartStorage.read();
 const orderSummary = document.getElementById('order-summary');
 const confirmationForm = document.getElementById('confirmation-form');
 const confirmationMessage = document.getElementById('confirmation-message');
@@ -46,6 +46,17 @@ function displayOrderSummary() {
 confirmationForm.addEventListener('submit', (event) => {
   event.preventDefault();
   confirmationMessage.textContent = '';
+  const current = CartStorage.readSnapshot();
+  if (current === null) {
+    paragraph(confirmationMessage, 'Le panier est inaccessible dans ce navigateur.');
+    return;
+  }
+  if (!CartStorage.sameCart(cart, current)) {
+    cart = current;
+    displayOrderSummary();
+    paragraph(confirmationMessage, 'Le panier a changé dans un autre onglet. Vérifiez-le avant de confirmer.');
+    return;
+  }
   if (cart.length === 0) {
     paragraph(confirmationMessage, 'Votre panier est vide.');
     return;
@@ -62,6 +73,18 @@ confirmationForm.addEventListener('submit', (event) => {
     return;
   }
 
+  const result = CartStorage.save(cart, []);
+  if (result.status === 'unavailable') {
+    paragraph(confirmationMessage, 'Le panier ne peut pas être enregistré dans ce navigateur.');
+    return;
+  }
+  if (result.status === 'stale') {
+    cart = result.cart;
+    displayOrderSummary();
+    paragraph(confirmationMessage, 'Le panier a changé dans un autre onglet. Vérifiez-le avant de confirmer.');
+    return;
+  }
+
   const greeting = document.createElement('div');
   greeting.appendChild(document.createTextNode('Merci pour votre commande, '));
   const name = document.createElement('strong');
@@ -73,7 +96,6 @@ confirmationForm.addEventListener('submit', (event) => {
   paragraph(confirmationMessage, 'Démo uniquement : aucun paiement réel ni transfert ne doit être effectué.');
 
   cart = [];
-  localStorage.setItem('cart', JSON.stringify(cart));
   orderSummary.textContent = '';
   paragraph(orderSummary, 'Votre panier est maintenant vide.');
 });

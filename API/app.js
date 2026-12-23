@@ -33,8 +33,22 @@ function updateCartCount() {
 function addToCart(product) {
   const status = document.getElementById('cart-status');
   status.textContent = '';
+  const current = CartStorage.readSnapshot();
+  if (current === null) {
+    status.textContent = 'Le panier ne peut pas être enregistré dans ce navigateur.';
+    return;
+  }
+  if (!CartStorage.sameCart(cart, current)) {
+    cart = current;
+    status.textContent = 'Le panier a changé dans un autre onglet. Réessayez.';
+    updateCartCount();
+    return;
+  }
   const existingProduct = cart.find(p => p.id === product.id);
-  if (existingProduct && !CartStorage.isQuantity(existingProduct.quantity + 1)) return;
+  if (existingProduct && !CartStorage.isQuantity(existingProduct.quantity + 1)) {
+    status.textContent = 'Quantité maximale atteinte pour ce produit.';
+    return;
+  }
   const next = existingProduct
     ? cart.map(item => item === existingProduct ? { ...item, quantity: item.quantity + 1 } : item)
     : [...cart, { ...product, quantity: 1 }];

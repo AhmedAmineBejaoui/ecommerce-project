@@ -58,7 +58,7 @@ test('bad cached JSON, non-array values and denied storage return an empty cart'
 test('filters invalid price, id and quantity and defaults legacy quantity', () => {
   const bad = [{...product, price:'20'}, {...product, id:-1}, {...product, quantity:0}, {...product, quantity:1.5}, {...product, quantity:1000}, null];
   const { quantity, ...legacy } = product;
-  const env = setup(JSON.stringify([...bad, product, legacy]));
+  const env = setup(JSON.stringify([...bad, product, {...legacy,id:2}]));
   assert.equal(env.eval('CartStorage.read(localStorage).length'), 2);
   assert.equal(env.eval('CartStorage.read(localStorage)[1].quantity'), 1);
 });
@@ -189,4 +189,24 @@ test('stale catalog and cart changes refresh rather than overwrite storage',asyn
   cart.eval('removeFromCart(0)');
   assert.equal(cart.eval('cart[0].quantity'),9);
   assert.equal(cart.stored(),changed);
+});
+
+test('duplicate cached product IDs keep the first valid row and cannot bypass the quantity cap', () => {
+  const items=[{...product,quantity:0},{...product,quantity:999},{...product,quantity:999},{...product,id:2,quantity:1}];
+  const env=setup(JSON.stringify(items),'cart.js');
+  assert.equal(env.eval('cart.length'),2);
+  assert.equal(env.eval('cart[0].quantity'),999);
+  assert.equal(env.get('cart-items-count').textContent,'1000');
+});
+test('a stale maximum quantity refreshes before applying the cap',async()=>{
+  const app=setup(JSON.stringify([{...product,quantity:999}]),'app.js',async()=>({ok:true,json:async()=>[product]}));
+  await new Promise(resolve=>setImmediate(resolve));
+  const current=JSON.stringify([{...product,quantity:1}]);
+  app.externalWrite(current);
+  app.eval('addToCart(products[0])');
+  assert.equal(app.eval('cart[0].quantity'),1);
+  assert.equal(app.stored(),current);
+  assert.match(app.get('cart-status').textContent,/Réessayez/);
+  app.eval('addToCart(products[0])');
+  assert.equal(JSON.parse(app.stored())[0].quantity,2);
 });

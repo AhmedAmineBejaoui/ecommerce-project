@@ -30,10 +30,13 @@ const CartStorage = (() => {
     try {
       const values = JSON.parse(raw);
       if (!Array.isArray(values)) return [];
+      const seen = new Set();
       return values.flatMap(value => {
         const product = normalizeProduct(value);
         const quantity = value?.quantity === undefined ? 1 : value.quantity;
-        return product && isQuantity(quantity) ? [{ ...product, quantity }] : [];
+        if (!product || !isQuantity(quantity) || seen.has(product.id)) return [];
+        seen.add(product.id);
+        return [{ ...product, quantity }];
       });
     } catch {
       return [];
